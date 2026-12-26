@@ -1,7 +1,7 @@
 /** Server-side preview policy. No credentials or user data are accepted here. */
 export function isXpeXDemoAllowed(env: Record<string, string | undefined>): boolean {
   const flag = (value?: string) => value?.trim().toLowerCase() === 'true';
-  return (env.VERCEL_ENV === 'preview' || (!env.VERCEL && env.NODE_ENV === 'development')) &&
+  return (env.VERCEL_ENV === 'preview' || (env.RENDER === 'true' && env.XPEX_RENDER_PROTECTED_PREVIEW === 'true') || (!env.VERCEL && !env.RENDER && env.NODE_ENV === 'development')) &&
     flag(env.XPEX_COMMERCE_PUBLIC_PREVIEW_ENABLED) &&
     !flag(env.XPEX_COMMERCE_REQUIRE_AUTH) &&
     !flag(env.NEXT_PUBLIC_XPEX_COMMERCE_BACKEND_ENABLED);
