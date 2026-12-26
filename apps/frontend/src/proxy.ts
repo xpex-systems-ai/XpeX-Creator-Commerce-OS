@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { isXpeXDemoAllowed, verifyXpeXSession } from './app/xpex-commerce/lib/access-policy';
 import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
 import { internalFetch } from '@gitroom/helpers/utils/internal.fetch';
 import acceptLanguage from 'accept-language';
@@ -12,26 +13,6 @@ acceptLanguage.languages(languages);
 
 function isXpeXCommerceRoute(pathname: string) {
   return pathname === '/xpex-commerce' || pathname.startsWith('/xpex-commerce/');
-}
-
-function normalizePublicPreviewGateValue(value?: string) {
-  return value?.trim().toLowerCase() === 'true';
-}
-
-function isXpeXCommerceAuthRequired() {
-  return process.env.XPEX_COMMERCE_REQUIRE_AUTH?.trim().toLowerCase() === 'true';
-}
-
-function isXpeXCommercePublicPreviewEnabled() {
-  const serverSideGate = process.env.XPEX_COMMERCE_PUBLIC_PREVIEW_ENABLED;
-
-  if (serverSideGate !== undefined) {
-    return normalizePublicPreviewGateValue(serverSideGate);
-  }
-
-  return normalizePublicPreviewGateValue(
-    process.env.NEXT_PUBLIC_XPEX_COMMERCE_PUBLIC_PREVIEW_ENABLED
-  );
 }
 
 // This function can be marked `async` if using `await` inside
@@ -113,26 +94,23 @@ export async function proxy(request: NextRequest) {
   const org = nextUrl.searchParams.get('org');
   const url = new URL(nextUrl).search;
 
-  // Phase 16: /xpex-commerce is a standalone, localStorage-first corridor.
-  // It is open by default so manual XpeX operations can run without the legacy
-  // Postiz login wall, but the bypass is scoped only to /xpex-commerce and
-  // subroutes. It does not expose /api, /auth, /analytics, /settings,
-  // /launches, /integrations, /provider, /modal or any other private route.
-  // Set XPEX_COMMERCE_REQUIRE_AUTH=true to send this corridor back through the
-  // normal Postiz authentication flow. The older public preview env remains as
-  // a compatibility diagnostic only; it is no longer required to open XpeX.
-  if (isXpeXCommerceRoute(nextUrl.pathname) && !isXpeXCommerceAuthRequired()) {
-    topResponse.headers.set('x-xpex-standalone-surface', 'open');
-    topResponse.headers.set(
-      'x-xpex-auth-boundary',
-      'postiz-private-routes-preserved'
-    );
-
-    if (isXpeXCommercePublicPreviewEnabled()) {
-      topResponse.headers.set('x-xpex-preview-route', 'true');
+  // GENESIS 001: only an explicitly enabled, backend-off preview is a demo.
+  // The XpeX server layout independently validates private sessions.
+  if (isXpeXCommerceRoute(nextUrl.pathname)) {
+    topResponse.headers.set('Cache-Control', 'private, no-store');
+    if (isXpeXDemoAllowed(process.env)) {
+      topResponse.headers.set('x-xpex-standalone-surface', 'open');
       topResponse.headers.set('x-xpex-preview-gate', 'enabled');
+      return topResponse;
     }
-
+    // Only the signed session cookie is eligible for server verification.
+    // Header/query presence alone is not an XpeX session.
+    if (!request.cookies.get('auth')?.value) {
+      return NextResponse.redirect(new URL('/auth/login', nextUrl.href));
+    }
+    if (!await verifyXpeXSession(process.env.BACKEND_INTERNAL_URL, request.cookies.get('auth')?.value, request.cookies.get('showorg')?.value)) {
+      return new NextResponse('XpeX: session unavailable or invalid.', { status: 403, headers: { 'Cache-Control': 'private, no-store' } });
+    }
     return topResponse;
   }
 

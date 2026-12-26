@@ -1,15 +1,15 @@
 import { DeployCommandBox, DeployGuardrailList, SectionHeader, XpeXPageShell, XpeXStandaloneNotice } from '../components';
 
 const validationSteps = [
-  'Abrir a URL direta /xpex-commerce no deployment com status success; ela deve abrir sem login por padrão.',
-  'Validar /xpex-commerce/preview-status e /xpex-commerce/deploy-readiness sem cair em /auth/login.',
-  'Validar no DevTools/Network os headers x-xpex-standalone-surface: open e x-xpex-auth-boundary: postiz-private-routes-preserved.',
+  'Abrir a URL direta /xpex-commerce no deployment com status success; ela abre a demo somente em preview autorizado.',
+  'Validar /xpex-commerce/preview-status e /xpex-commerce/deploy-readiness em preview explicitamente habilitado.',
+  'Validar no DevTools/Network os headers x-xpex-standalone-surface: open e x-xpex-preview-gate: enabled.',
   'Confirmar que /analytics, /settings e /launches continuam exigindo autenticação Postiz.',
   'Manter NEXT_PUBLIC_XPEX_COMMERCE_BACKEND_ENABLED=false no primeiro preview publicável.',
 ];
 
 export default function XpeXPreviewStatusPage() {
-  return <XpeXPageShell eyebrow="Phase 16 · Standalone Open Operations" title="Standalone Surface Status" description="Checklist seguro para confirmar que /xpex-commerce abre por padrão no runtime da Vercel sem ler secrets, chamar backend ou expor process.env no client.">
+  return <XpeXPageShell eyebrow="GENESIS 001 · Production Recovery" title="Standalone Surface Status" description="Checklist seguro para confirmar que /xpex-commerce abre somente no preview opt-in do runtime da Vercel sem ler secrets, chamar backend ou expor process.env no client.">
     <XpeXStandaloneNotice />
 
     <section className="rounded-[2rem] border border-[#F5B301]/25 bg-[#F5B301]/10 p-7">
@@ -20,8 +20,8 @@ export default function XpeXPreviewStatusPage() {
     </section>
 
     <section className="grid gap-4 lg:grid-cols-2">
-      <DeployCommandBox title="Headers esperados por padrão" commands={["x-xpex-standalone-surface: open", "x-xpex-auth-boundary: postiz-private-routes-preserved", "Nenhum valor real de env, token, secret ou cookie é exibido"]} />
-      <DeployCommandBox title="Se cair em /auth/login" commands={["Verificar se XPEX_COMMERCE_REQUIRE_AUTH=true foi configurada", "Confirmar Preview vs Production conforme a URL aberta", "Redeploy obrigatório após alterar env", "Testar em aba anônima para evitar cache/sessão antiga"]} />
+      <DeployCommandBox title="Headers esperados no preview autorizado" commands={["x-xpex-standalone-surface: open", "x-xpex-preview-gate: enabled", "Nenhum valor real de env, token, secret ou cookie é exibido"]} />
+      <DeployCommandBox title="Se cair em /auth/login" commands={["Verificar opt-in server-side, VERCEL_ENV=preview, backend desligado e ausência de REQUIRE_AUTH=true", "Confirmar Preview vs Production conforme a URL aberta", "Redeploy obrigatório após alterar env", "Testar em aba anônima para evitar cache/sessão antiga"]} />
     </section>
 
     <section className="rounded-[2rem] border border-[#22C55E]/25 bg-[#22C55E]/10 p-7">
