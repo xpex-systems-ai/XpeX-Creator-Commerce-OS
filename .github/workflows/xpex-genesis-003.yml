@@ -1,0 +1,26 @@
+name: XPeX Genesis 003 Factory tests
+on:
+  push:
+    branches: [feat/xpex-genesis-003-ai-creative-factory]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate offline manifest and scripts
+        run: |
+          python3 -m unittest discover -s scripts/xpex-factory -p 'test_*.py' -v
+          python3 -m py_compile scripts/xpex-factory/*.py
+      - name: Install browser test runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/xpex-browser" --no-save --no-package-lock playwright@1.62.1
+          "$RUNNER_TEMP/xpex-browser/node_modules/.bin/playwright" install --with-deps chromium
+          command -v ffprobe
+      - name: Real Chromium export tests
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/xpex-browser/node_modules"
+          node scripts/xpex-factory/browser.test.cjs
