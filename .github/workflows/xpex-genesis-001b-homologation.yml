@@ -1,0 +1,94 @@
+name: XPeX GENESIS 001-B - isolated homologation
+on:
+  push:
+    branches:
+      - ci/xpex-genesis-001b-homologation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xpex-genesis-001b
+  cancel-in-progress: false
+
+jobs:
+  homologate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_XPEX_COMMERCE_BACKEND_ENABLED: 'false'
+      XPEX_COMMERCE_PUBLIC_PREVIEW_ENABLED: 'false'
+      SENTRY_AUTH_TOKEN: ''
+    steps:
+      - name: Checkout exact PR 20 commit, not validation branch
+        uses: actions/checkout@v4
+        with:
+          ref: '447f2c2bf648aa522b0b39c0008007f1ee526b66'
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify commit
+        run: |
+          test "$(git rev-parse HEAD)" = '447f2c2bf648aa522b0b39c0008007f1ee526b66'
+          git log -1 --format='%H %s'
+      - name: Use Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - name: Install pinned pnpm
+        run: |
+          npm install --global pnpm@10.6.1
+          node --version
+          pnpm --version
+      - name: GENESIS security tests (without network)
+        run: node --experimental-strip-types --test scripts/xpex-genesis-001.test.mjs
+      - name: Install workspace from lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Build real Next.js frontend
+        run: |
+          pnpm --filter ./apps/frontend run build
+          test -s apps/frontend/.next/BUILD_ID
+      - name: Loopback-only smoke checks, no public deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/frontend
+          server_pid=''
+          cleanup() {
+            if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          start_server() {
+            local stage="$1"
+            VERCEL=1 VERCEL_ENV="$stage" XPEX_COMMERCE_PUBLIC_PREVIEW_ENABLED=true NEXT_PUBLIC_XPEX_COMMERCE_BACKEND_ENABLED=false node ../../node_modules/next/dist/bin/next start -H 127.0.0.1 -p 4200 > /tmp/xpex-next.log 2>&1 &
+            server_pid=$!
+            for n in {1..45}; do
+              if curl -s --max-time 2 -o /dev/null http://127.0.0.1:4200/xpex-commerce; then return 0; fi
+              if ! kill -0 "$server_pid" 2>/dev/null; then cat /tmp/xpex-next.log; return 1; fi
+              sleep 2
+            done
+            cat /tmp/xpex-next.log; return 1
+          }
+          start_server production
+          code=$(curl -sS --max-time 20 -D /tmp/headers -o /dev/null -w '%{http_code}' http://127.0.0.1:4200/xpex-commerce)
+          [[ "$code" = 307 || "$code" = 308 ]]
+          grep -qi '^location: .*\/auth\/login' /tmp/headers
+          fake=$(curl -sS --max-time 20 -H 'Cookie: auth=synthetic-invalid' -o /dev/null -w '%{http_code}' http://127.0.0.1:4200/xpex-commerce)
+          [[ "$fake" = 403 ]]
+          cleanup
+          server_pid=''
+          start_server preview
+          for route in /xpex-commerce /xpex-commerce/preview-status /xpex-commerce/deploy-readiness; do
+            status=$(curl -sS --max-time 30 -D /tmp/headers -o /tmp/body -w '%{http_code}' "http://127.0.0.1:4200$route")
+            echo "$route $status"
+            [[ "$status" = 200 ]]
+            grep -qi '^x-xpex-preview-gate: enabled' /tmp/headers
+          done
+          for route in /analytics /settings /launches; do
+            status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "http://127.0.0.1:4200$route")
+            echo "$route $status"
+            [[ "$status" = 307 || "$status" = 308 ]]
+          done
+          echo 'Loopback smoke checks passed; not a public preview.'
