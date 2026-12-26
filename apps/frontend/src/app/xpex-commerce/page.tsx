@@ -19,6 +19,7 @@ export default function XpeXCommercePage() {
   ];
   return <XpeXPageShell eyebrow="Phase 16 · Standalone Open Operations" title="XpeX Creator Commerce OS" description="Superfície standalone aberta por padrão para operação manual/local-first em /xpex-commerce, preservando localStorage, backend opt-in, fallback seguro e rotas privadas originais do Postiz protegidas.">
     <XpeXStandaloneNotice />
+    <a href="/xpex-commerce/studio" className="rounded-[2rem] border border-[#F5B301]/30 bg-[#F5B301]/10 p-6 text-white hover:bg-[#F5B301]/20"><h2 className="text-2xl font-black">Creative Engine · Estúdio multimídia</h2><p className="mt-2 text-sm text-white/70">Projetos, biblioteca de mídia, roteiro, capa, vídeo local, legendas e revisão humana. Sem publicação ou APIs pagas.</p><span className="mt-4 inline-flex rounded-full bg-[#F5B301] px-4 py-2 text-sm font-black text-[#071B33]">Abrir estúdio</span></a>
     <SafetyNotice mode={mode} availability={backendAvailability} notice={operationNotice} />
     <OperationModeBadge mode={mode} availability={backendAvailability} notice={operationNotice} />
     <section className="rounded-[2rem] border border-[#F5B301]/25 bg-[#F5B301]/10 p-6">
