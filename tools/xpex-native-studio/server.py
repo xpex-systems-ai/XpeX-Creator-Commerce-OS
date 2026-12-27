@@ -45,6 +45,9 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path=='/':return self.respond(200,(HERE/'index.html').read_bytes(),'text/html; charset=utf-8')
         if path=='/api/capabilities':return self.respond(200,capabilities())
+        if path=='/api/neural/capabilities':
+            from neural import capabilities as neural_capabilities
+            return self.respond(200,neural_capabilities())
         if path=='/api/jobs':
             with lock:result=[dict(x) for x in jobs.values()]
             for p in ROOT.iterdir():
